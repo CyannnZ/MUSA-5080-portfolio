@@ -20,42 +20,63 @@ We forecast hourly Indego departures at each station to inform bike rebalancing.
 
 ### 1. Complete the panel before calculating lags
 
-The completed panel contained **570,240 rows**, covering **264 stations** and **2,160 hours**. Approximately **78.5%** of station-hours had zero departures.
+The completed panel contained **570,240 rows**, covering **264 stations** and **2,160 hours**. Only **122,503 station-hours** appeared in the trip records. Approximately **78.5%** of the completed panel had zero departures.
 
 Trip records contain observed departures, so hours without trips need to be added to the panel. Otherwise, the previous recorded row can refer to an observation several hours earlier. Complete the hourly sequence, order observations within each station, and then calculate lags.
 
 ~~~r
 library(tidyverse)
 
-hours <- tibble(
-  hour = 7:10,
-  trips = c(2, 0, 0, 1)
-)
-
-hours %>%
-  mutate(previous_hour_trips = lag(trips))
+study_panel <- indego %>%
+  count(start_station, interval60, name = "Trip_Count") %>%
+  complete(
+    start_station, interval60 = all_hours,
+    fill = list(Trip_Count = 0)
+  ) %>%
+  arrange(start_station, interval60) %>%
+  group_by(start_station) %>%
+  mutate(
+    lag1 = lag(Trip_Count, 1),
+    lag3 = lag(Trip_Count, 3),
+    lag24 = lag(Trip_Count, 24),
+    lag168 = lag(Trip_Count, 168)
+  ) %>%
+  ungroup()
 ~~~
 
-| Hour | Trips | Previous hour's trips |
-|---:|---:|---:|
-| 7 | 2 | NA |
-| 8 | 0 | 2 |
-| 9 | 0 | 0 |
-| 10 | 1 | 0 |
+`all_hours` is the complete hourly sequence for the study period. Grouping by station makes each lag refer to that station's history.
 
 ### 2. Match features to the forecast time
 
-Suppose the decision is made at **6 AM** for departures during **8-9 AM**. Using hour-start timestamps, the 5-6 AM count is available as `lag3`. The 7-8 AM count, `lag1`, is still in the future. Counts from the same hour yesterday and last week are available as `lag24` and `lag168`.
+Suppose the decision is made at **6 AM** for departures during **8-9 AM**. With hour-start timestamps, feature availability is:
 
-The lab trained on **January 8 through March 4** and tested on **March 5 through March 31**. It retained **257 stations** observed in both periods. Seven stations with trips only in the test period require an approach that can handle unseen stations.
+| Feature | Count from | Available at 6 AM? |
+|---|---|---|
+| `lag1` | 7-8 AM today | No |
+| `lag2` | 6-7 AM today | No, this hour has just begun |
+| `lag3` | 5-6 AM today | Yes |
+| `lag24` | 8-9 AM yesterday | Yes |
+| `lag168` | 8-9 AM last week | Yes |
+
+The lab trained on **January 8 through March 4** (**345,408 rows**) and tested on **March 5 through March 31** (**166,536 rows**). It retained **257 stations** observed in both periods. Seven stations with trips only in the test period require an approach that can handle unseen stations.
 
 ### 3. Models and temporal predictors
 
-OLS produced negative predictions for some station-hours. Poisson regression uses a log link and yields a positive expected count. In the time-only model, the estimated rate at 5 PM was about **8.8 times** the midnight rate, holding day of week fixed. Monday was the reference weekday.
+OLS produced negative predictions for **5.6%** of test observations in the hour-and-weekday model and **18.4%** in the lag-and-station-fixed-effects model. Poisson regression uses a log link and yields a positive expected count.
 
-Raw lag counts can produce very large fitted means after exponentiation. In the lab, transforming the lag predictors with `log1p()` reduced RMSE from approximately **1.80 to 0.91**. The transformation should be evaluated against alternatives on the same test period.
+In the time-only Poisson model, midnight and Monday were the reference categories. Holding the other time feature fixed:
+
+| Term | Coefficient | Expected-count multiplier |
+|---|---:|---|
+| 8 AM | 1.89 | About 6.6 times the midnight rate |
+| 5 PM | 2.17 | About 8.8 times the midnight rate |
+| Saturday | -0.32 | About 0.73 times the Monday rate, or 27% fewer trips |
+
+Raw lag counts can produce very large fitted means after exponentiation. The time-only model had RMSE **1.02**, adding raw lags gave **1.80**, and using `log1p(lags)` gave **0.91**. The Poisson log link transforms the expected outcome; `log1p()` must be applied explicitly to transform a lag predictor. Evaluate this modeling choice on the same test period.
 
 ### 4. Compare with simple baselines
+
+In the opening exercise, using yesterday's morning count gave MAE **4.0**, using the previous Wednesday gave **4.3**, and averaging the two gave **3.5** across six stations. Combining simple forecasts can improve performance.
 
 | Forecast | MAE | RMSE |
 |---|---:|---:|
@@ -66,19 +87,33 @@ Raw lag counts can produce very large fitted means after exponentiation. In the 
 
 The lookup table uses training-period averages for each station, weekday, and hour combination. It had the lowest MAE. Station fixed effects had the lowest RMSE by a small margin.
 
-Frequent zero-trip hours help the zero forecast achieve a low MAE, but bike rebalancing also requires identifying busy station-hours. Station fixed effects outperformed distance to City Hall in the lab. Their use at a new station requires additional handling because training provides no station-specific coefficient for that location.
+About **73% of test station-hours** had zero trips, which helped the zero forecast achieve a low MAE. MAE is minimized by a conditional median, whereas Poisson estimates the conditional mean. Bike rebalancing also requires identifying busy station-hours, where large misses can leave riders without bikes.
+
+Station fixed effects outperformed distance to City Hall in the lab. Their use at a new station requires additional handling because training provides no station-specific coefficient for that location.
 
 ### 5. Weather and forecast errors
 
-The reference notes report that the fixed-effects model underestimated total departures on **25 of 27 test days**. Adding temperature and rain reduced this to **10 of 27 days** in the author's results. The weather model had **MAE 0.487** and **RMSE 0.861**, both higher than the lookup baseline. Daily totals and station-hour errors therefore showed different aspects of performance.
+The slides show that the best model underestimated total departures on **25 of 27 test days**. On **March 29**, it predicted approximately **1,800 trips**, compared with **4,155 observed**. Ridership shifted between the training and test periods.
 
-The lab used observed hourly weather. To evaluate a forecast made at 6 AM, weather information for later hours should come from forecasts available at that time. Align weather timestamps with local trip times and aggregate multiple weather readings within an hour before joining them to the panel.
+The reference notes report that adding temperature and rain reduced the number of underestimated days to **10 of 27** in the author's results. The weather model had **MAE 0.487** and **RMSE 0.861**, both higher than the lookup baseline. Daily totals and station-hour errors therefore showed different aspects of performance.
+
+The lab used observed hourly weather. To evaluate a forecast made at 6 AM, weather information for later hours should come from forecasts available at that time. Weather from `riem` uses UTC, while trip times use local clock time. Align the timestamps and aggregate multiple weather readings within an hour before joining them to the panel.
 
 ### 6. Interpret recorded departures
 
 A low forecast at a busy station can lead to insufficient bikes being delivered. Examine errors by station and hour as well as overall MAE and RMSE.
 
 Recorded departures depend on bike availability. When a station is empty, it can record zero departures while riders still want bikes. Historical trip counts can consequently understate unmet demand.
+
+### 7. Special events and validation coverage
+
+On **February 14, 2025**, the Eagles parade day, the system recorded **4,192 trips**, compared with an average of **2,319** on other Fridays. A parade indicator had a coefficient of approximately **0.65**, giving an expected-count multiplier of `exp(0.65)`, or about **1.9**.
+
+The indicator's effect on test MAE was zero because the March test period contained no parade. A temporal split can assess a special-event effect only when the held-out period includes a relevant event.
+
+### 8. R factor coding
+
+`lubridate::wday(label = TRUE)` returns an ordered factor. Convert it to an unordered factor for weekday reference-category comparisons. Otherwise, `glm()` can produce polynomial contrast terms such as `dotw.L` and `dotw.Q`.
 
 ## Questions I Still Have
 

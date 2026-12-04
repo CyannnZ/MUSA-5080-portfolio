@@ -179,6 +179,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#compare-with-simple-baselines" id="toc-compare-with-simple-baselines" class="nav-link" data-scroll-target="#compare-with-simple-baselines">4. Compare with simple baselines</a></li>
   <li><a href="#weather-and-forecast-errors" id="toc-weather-and-forecast-errors" class="nav-link" data-scroll-target="#weather-and-forecast-errors">5. Weather and forecast errors</a></li>
   <li><a href="#interpret-recorded-departures" id="toc-interpret-recorded-departures" class="nav-link" data-scroll-target="#interpret-recorded-departures">6. Interpret recorded departures</a></li>
+  <li><a href="#special-events-and-validation-coverage" id="toc-special-events-and-validation-coverage" class="nav-link" data-scroll-target="#special-events-and-validation-coverage">7. Special events and validation coverage</a></li>
+  <li><a href="#r-factor-coding" id="toc-r-factor-coding" class="nav-link" data-scroll-target="#r-factor-coding">8. R factor coding</a></li>
   </ul></li>
   <li><a href="#questions-i-still-have" id="toc-questions-i-still-have" class="nav-link" data-scroll-target="#questions-i-still-have">Questions I Still Have</a></li>
   </ul>
@@ -259,61 +261,108 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 <section id="complete-the-panel-before-calculating-lags" class="level3">
 <h3 class="anchored" data-anchor-id="complete-the-panel-before-calculating-lags">1. Complete the panel before calculating lags</h3>
-<p>The completed panel contained <strong>570,240 rows</strong>, covering <strong>264 stations</strong> and <strong>2,160 hours</strong>. Approximately <strong>78.5%</strong> of station-hours had zero departures.</p>
+<p>The completed panel contained <strong>570,240 rows</strong>, covering <strong>264 stations</strong> and <strong>2,160 hours</strong>. Only <strong>122,503 station-hours</strong> appeared in the trip records. Approximately <strong>78.5%</strong> of the completed panel had zero departures.</p>
 <p>Trip records contain observed departures, so hours without trips need to be added to the panel. Otherwise, the previous recorded row can refer to an observation several hours earlier. Complete the hourly sequence, order observations within each station, and then calculate lags.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyverse)</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>hours <span class="ot">&lt;-</span> <span class="fu">tibble</span>(</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">hour =</span> <span class="dv">7</span><span class="sc">:</span><span class="dv">10</span>,</span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">trips =</span> <span class="fu">c</span>(<span class="dv">2</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">1</span>)</span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>hours <span class="sc">%&gt;%</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">previous_hour_trips =</span> <span class="fu">lag</span>(trips))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>study_panel <span class="ot">&lt;-</span> indego <span class="sc">%&gt;%</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(start_station, interval60, <span class="at">name =</span> <span class="st">"Trip_Count"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">complete</span>(</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    start_station, <span class="at">interval60 =</span> all_hours,</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">fill =</span> <span class="fu">list</span>(<span class="at">Trip_Count =</span> <span class="dv">0</span>)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(start_station, interval60) <span class="sc">%&gt;%</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(start_station) <span class="sc">%&gt;%</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="at">lag1 =</span> <span class="fu">lag</span>(Trip_Count, <span class="dv">1</span>),</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="at">lag3 =</span> <span class="fu">lag</span>(Trip_Count, <span class="dv">3</span>),</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="at">lag24 =</span> <span class="fu">lag</span>(Trip_Count, <span class="dv">24</span>),</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="at">lag168 =</span> <span class="fu">lag</span>(Trip_Count, <span class="dv">168</span>)</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>all_hours</code> is the complete hourly sequence for the study period. Grouping by station makes each lag refer to that station’s history.</p>
+</section>
+<section id="match-features-to-the-forecast-time" class="level3">
+<h3 class="anchored" data-anchor-id="match-features-to-the-forecast-time">2. Match features to the forecast time</h3>
+<p>Suppose the decision is made at <strong>6 AM</strong> for departures during <strong>8-9 AM</strong>. With hour-start timestamps, feature availability is:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
-<th style="text-align: right;">Hour</th>
-<th style="text-align: right;">Trips</th>
-<th style="text-align: right;">Previous hour’s trips</th>
+<th>Feature</th>
+<th>Count from</th>
+<th>Available at 6 AM?</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td style="text-align: right;">7</td>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">NA</td>
+<td><code>lag1</code></td>
+<td>7-8 AM today</td>
+<td>No</td>
 </tr>
 <tr class="even">
-<td style="text-align: right;">8</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">2</td>
+<td><code>lag2</code></td>
+<td>6-7 AM today</td>
+<td>No, this hour has just begun</td>
 </tr>
 <tr class="odd">
-<td style="text-align: right;">9</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">0</td>
+<td><code>lag3</code></td>
+<td>5-6 AM today</td>
+<td>Yes</td>
 </tr>
 <tr class="even">
-<td style="text-align: right;">10</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">0</td>
+<td><code>lag24</code></td>
+<td>8-9 AM yesterday</td>
+<td>Yes</td>
+</tr>
+<tr class="odd">
+<td><code>lag168</code></td>
+<td>8-9 AM last week</td>
+<td>Yes</td>
 </tr>
 </tbody>
 </table>
-</section>
-<section id="match-features-to-the-forecast-time" class="level3">
-<h3 class="anchored" data-anchor-id="match-features-to-the-forecast-time">2. Match features to the forecast time</h3>
-<p>Suppose the decision is made at <strong>6 AM</strong> for departures during <strong>8-9 AM</strong>. Using hour-start timestamps, the 5-6 AM count is available as <code>lag3</code>. The 7-8 AM count, <code>lag1</code>, is still in the future. Counts from the same hour yesterday and last week are available as <code>lag24</code> and <code>lag168</code>.</p>
-<p>The lab trained on <strong>January 8 through March 4</strong> and tested on <strong>March 5 through March 31</strong>. It retained <strong>257 stations</strong> observed in both periods. Seven stations with trips only in the test period require an approach that can handle unseen stations.</p>
+<p>The lab trained on <strong>January 8 through March 4</strong> (<strong>345,408 rows</strong>) and tested on <strong>March 5 through March 31</strong> (<strong>166,536 rows</strong>). It retained <strong>257 stations</strong> observed in both periods. Seven stations with trips only in the test period require an approach that can handle unseen stations.</p>
 </section>
 <section id="models-and-temporal-predictors" class="level3">
 <h3 class="anchored" data-anchor-id="models-and-temporal-predictors">3. Models and temporal predictors</h3>
-<p>OLS produced negative predictions for some station-hours. Poisson regression uses a log link and yields a positive expected count. In the time-only model, the estimated rate at 5 PM was about <strong>8.8 times</strong> the midnight rate, holding day of week fixed. Monday was the reference weekday.</p>
-<p>Raw lag counts can produce very large fitted means after exponentiation. In the lab, transforming the lag predictors with <code>log1p()</code> reduced RMSE from approximately <strong>1.80 to 0.91</strong>. The transformation should be evaluated against alternatives on the same test period.</p>
+<p>OLS produced negative predictions for <strong>5.6%</strong> of test observations in the hour-and-weekday model and <strong>18.4%</strong> in the lag-and-station-fixed-effects model. Poisson regression uses a log link and yields a positive expected count.</p>
+<p>In the time-only Poisson model, midnight and Monday were the reference categories. Holding the other time feature fixed:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 30%">
+<col style="width: 40%">
+<col style="width: 30%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Term</th>
+<th style="text-align: right;">Coefficient</th>
+<th>Expected-count multiplier</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>8 AM</td>
+<td style="text-align: right;">1.89</td>
+<td>About 6.6 times the midnight rate</td>
+</tr>
+<tr class="even">
+<td>5 PM</td>
+<td style="text-align: right;">2.17</td>
+<td>About 8.8 times the midnight rate</td>
+</tr>
+<tr class="odd">
+<td>Saturday</td>
+<td style="text-align: right;">-0.32</td>
+<td>About 0.73 times the Monday rate, or 27% fewer trips</td>
+</tr>
+</tbody>
+</table>
+<p>Raw lag counts can produce very large fitted means after exponentiation. The time-only model had RMSE <strong>1.02</strong>, adding raw lags gave <strong>1.80</strong>, and using <code>log1p(lags)</code> gave <strong>0.91</strong>. The Poisson log link transforms the expected outcome; <code>log1p()</code> must be applied explicitly to transform a lag predictor. Evaluate this modeling choice on the same test period.</p>
 </section>
 <section id="compare-with-simple-baselines" class="level3">
 <h3 class="anchored" data-anchor-id="compare-with-simple-baselines">4. Compare with simple baselines</h3>
+<p>In the opening exercise, using yesterday’s morning count gave MAE <strong>4.0</strong>, using the previous Wednesday gave <strong>4.3</strong>, and averaging the two gave <strong>3.5</strong> across six stations. Combining simple forecasts can improve performance.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -346,17 +395,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tbody>
 </table>
 <p>The lookup table uses training-period averages for each station, weekday, and hour combination. It had the lowest MAE. Station fixed effects had the lowest RMSE by a small margin.</p>
-<p>Frequent zero-trip hours help the zero forecast achieve a low MAE, but bike rebalancing also requires identifying busy station-hours. Station fixed effects outperformed distance to City Hall in the lab. Their use at a new station requires additional handling because training provides no station-specific coefficient for that location.</p>
+<p>About <strong>73% of test station-hours</strong> had zero trips, which helped the zero forecast achieve a low MAE. MAE is minimized by a conditional median, whereas Poisson estimates the conditional mean. Bike rebalancing also requires identifying busy station-hours, where large misses can leave riders without bikes.</p>
+<p>Station fixed effects outperformed distance to City Hall in the lab. Their use at a new station requires additional handling because training provides no station-specific coefficient for that location.</p>
 </section>
 <section id="weather-and-forecast-errors" class="level3">
 <h3 class="anchored" data-anchor-id="weather-and-forecast-errors">5. Weather and forecast errors</h3>
-<p>The reference notes report that the fixed-effects model underestimated total departures on <strong>25 of 27 test days</strong>. Adding temperature and rain reduced this to <strong>10 of 27 days</strong> in the author’s results. The weather model had <strong>MAE 0.487</strong> and <strong>RMSE 0.861</strong>, both higher than the lookup baseline. Daily totals and station-hour errors therefore showed different aspects of performance.</p>
-<p>The lab used observed hourly weather. To evaluate a forecast made at 6 AM, weather information for later hours should come from forecasts available at that time. Align weather timestamps with local trip times and aggregate multiple weather readings within an hour before joining them to the panel.</p>
+<p>The slides show that the best model underestimated total departures on <strong>25 of 27 test days</strong>. On <strong>March 29</strong>, it predicted approximately <strong>1,800 trips</strong>, compared with <strong>4,155 observed</strong>. Ridership shifted between the training and test periods.</p>
+<p>The reference notes report that adding temperature and rain reduced the number of underestimated days to <strong>10 of 27</strong> in the author’s results. The weather model had <strong>MAE 0.487</strong> and <strong>RMSE 0.861</strong>, both higher than the lookup baseline. Daily totals and station-hour errors therefore showed different aspects of performance.</p>
+<p>The lab used observed hourly weather. To evaluate a forecast made at 6 AM, weather information for later hours should come from forecasts available at that time. Weather from <code>riem</code> uses UTC, while trip times use local clock time. Align the timestamps and aggregate multiple weather readings within an hour before joining them to the panel.</p>
 </section>
 <section id="interpret-recorded-departures" class="level3">
 <h3 class="anchored" data-anchor-id="interpret-recorded-departures">6. Interpret recorded departures</h3>
 <p>A low forecast at a busy station can lead to insufficient bikes being delivered. Examine errors by station and hour as well as overall MAE and RMSE.</p>
 <p>Recorded departures depend on bike availability. When a station is empty, it can record zero departures while riders still want bikes. Historical trip counts can consequently understate unmet demand.</p>
+</section>
+<section id="special-events-and-validation-coverage" class="level3">
+<h3 class="anchored" data-anchor-id="special-events-and-validation-coverage">7. Special events and validation coverage</h3>
+<p>On <strong>February 14, 2025</strong>, the Eagles parade day, the system recorded <strong>4,192 trips</strong>, compared with an average of <strong>2,319</strong> on other Fridays. A parade indicator had a coefficient of approximately <strong>0.65</strong>, giving an expected-count multiplier of <code>exp(0.65)</code>, or about <strong>1.9</strong>.</p>
+<p>The indicator’s effect on test MAE was zero because the March test period contained no parade. A temporal split can assess a special-event effect only when the held-out period includes a relevant event.</p>
+</section>
+<section id="r-factor-coding" class="level3">
+<h3 class="anchored" data-anchor-id="r-factor-coding">8. R factor coding</h3>
+<p><code>lubridate::wday(label = TRUE)</code> returns an ordered factor. Convert it to an unordered factor for weekday reference-category comparisons. Otherwise, <code>glm()</code> can produce polynomial contrast terms such as <code>dotw.L</code> and <code>dotw.Q</code>.</p>
 </section>
 </section>
 <section id="questions-i-still-have" class="level2">
@@ -842,69 +902,104 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="fu">### 1. Complete the panel before calculating lags</span></span>
 <span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>The completed panel contained **570,240 rows**, covering **264 stations** and **2,160 hours**. Approximately **78.5%** of station-hours had zero departures.</span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>The completed panel contained **570,240 rows**, covering **264 stations** and **2,160 hours**. Only **122,503 station-hours** appeared in the trip records. Approximately **78.5%** of the completed panel had zero departures.</span>
 <span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>Trip records contain observed departures, so hours without trips need to be added to the panel. Otherwise, the previous recorded row can refer to an observation several hours earlier. Complete the hourly sequence, order observations within each station, and then calculate lags.</span>
 <span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="in">~~~r</span></span>
 <span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyverse)</span>
 <span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>hours <span class="ot">&lt;-</span> <span class="fu">tibble</span>(</span>
-<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>  <span class="at">hour =</span> <span class="dv">7</span><span class="sc">:</span><span class="dv">10</span>,</span>
-<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>  <span class="at">trips =</span> <span class="fu">c</span>(<span class="dv">2</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">1</span>)</span>
-<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>hours <span class="sc">%&gt;%</span></span>
-<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">previous_hour_trips =</span> <span class="fu">lag</span>(trips))</span>
-<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a><span class="in">~~~</span></span>
-<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Hour <span class="pp">|</span> Trips <span class="pp">|</span> Previous hour's trips <span class="pp">|</span></span>
-<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a><span class="pp">|---:|---:|---:|</span></span>
-<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> 7 <span class="pp">|</span> 2 <span class="pp">|</span> NA <span class="pp">|</span></span>
-<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> 8 <span class="pp">|</span> 0 <span class="pp">|</span> 2 <span class="pp">|</span></span>
-<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> 9 <span class="pp">|</span> 0 <span class="pp">|</span> 0 <span class="pp">|</span></span>
-<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> 10 <span class="pp">|</span> 1 <span class="pp">|</span> 0 <span class="pp">|</span></span>
-<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a><span class="fu">### 2. Match features to the forecast time</span></span>
-<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a>Suppose the decision is made at **6 AM** for departures during **8-9 AM**. Using hour-start timestamps, the 5-6 AM count is available as <span class="in">`lag3`</span>. The 7-8 AM count, <span class="in">`lag1`</span>, is still in the future. Counts from the same hour yesterday and last week are available as <span class="in">`lag24`</span> and <span class="in">`lag168`</span>.</span>
-<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a>The lab trained on **January 8 through March 4** and tested on **March 5 through March 31**. It retained **257 stations** observed in both periods. Seven stations with trips only in the test period require an approach that can handle unseen stations.</span>
-<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="fu">### 3. Models and temporal predictors</span></span>
-<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a>OLS produced negative predictions for some station-hours. Poisson regression uses a log link and yields a positive expected count. In the time-only model, the estimated rate at 5 PM was about **8.8 times** the midnight rate, holding day of week fixed. Monday was the reference weekday.</span>
-<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a>Raw lag counts can produce very large fitted means after exponentiation. In the lab, transforming the lag predictors with <span class="in">`log1p()`</span> reduced RMSE from approximately **1.80 to 0.91**. The transformation should be evaluated against alternatives on the same test period.</span>
-<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a><span class="fu">### 4. Compare with simple baselines</span></span>
-<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Forecast <span class="pp">|</span> MAE <span class="pp">|</span> RMSE <span class="pp">|</span></span>
-<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a><span class="pp">|---|---:|---:|</span></span>
-<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Predict zero for every station-hour <span class="pp">|</span> 0.487 <span class="pp">|</span> 1.160 <span class="pp">|</span></span>
-<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Same hour last week <span class="pp">|</span> 0.509 <span class="pp">|</span> 1.047 <span class="pp">|</span></span>
-<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Station, weekday, and hour lookup <span class="pp">|</span> 0.434 <span class="pp">|</span> 0.860 <span class="pp">|</span></span>
-<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Station fixed effects model <span class="pp">|</span> 0.455 <span class="pp">|</span> 0.853 <span class="pp">|</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>study_panel <span class="ot">&lt;-</span> indego <span class="sc">%&gt;%</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(start_station, interval60, <span class="at">name =</span> <span class="st">"Trip_Count"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>  <span class="fu">complete</span>(</span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>    start_station, <span class="at">interval60 =</span> all_hours,</span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a>    <span class="at">fill =</span> <span class="fu">list</span>(<span class="at">Trip_Count =</span> <span class="dv">0</span>)</span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(start_station, interval60) <span class="sc">%&gt;%</span></span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(start_station) <span class="sc">%&gt;%</span></span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>    <span class="at">lag1 =</span> <span class="fu">lag</span>(Trip_Count, <span class="dv">1</span>),</span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a>    <span class="at">lag3 =</span> <span class="fu">lag</span>(Trip_Count, <span class="dv">3</span>),</span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a>    <span class="at">lag24 =</span> <span class="fu">lag</span>(Trip_Count, <span class="dv">24</span>),</span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a>    <span class="at">lag168 =</span> <span class="fu">lag</span>(Trip_Count, <span class="dv">168</span>)</span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>()</span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a><span class="in">~~~</span></span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a><span class="in">`all_hours`</span> is the complete hourly sequence for the study period. Grouping by station makes each lag refer to that station's history.</span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a><span class="fu">### 2. Match features to the forecast time</span></span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a>Suppose the decision is made at **6 AM** for departures during **8-9 AM**. With hour-start timestamps, feature availability is:</span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Feature <span class="pp">|</span> Count from <span class="pp">|</span> Available at 6 AM? <span class="pp">|</span></span>
+<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a><span class="pp">|---|---|---|</span></span>
+<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`lag1`</span> <span class="pp">|</span> 7-8 AM today <span class="pp">|</span> No <span class="pp">|</span></span>
+<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`lag2`</span> <span class="pp">|</span> 6-7 AM today <span class="pp">|</span> No, this hour has just begun <span class="pp">|</span></span>
+<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`lag3`</span> <span class="pp">|</span> 5-6 AM today <span class="pp">|</span> Yes <span class="pp">|</span></span>
+<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`lag24`</span> <span class="pp">|</span> 8-9 AM yesterday <span class="pp">|</span> Yes <span class="pp">|</span></span>
+<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`lag168`</span> <span class="pp">|</span> 8-9 AM last week <span class="pp">|</span> Yes <span class="pp">|</span></span>
+<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a>The lab trained on **January 8 through March 4** (**345,408 rows**) and tested on **March 5 through March 31** (**166,536 rows**). It retained **257 stations** observed in both periods. Seven stations with trips only in the test period require an approach that can handle unseen stations.</span>
+<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a><span class="fu">### 3. Models and temporal predictors</span></span>
+<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a>OLS produced negative predictions for **5.6%** of test observations in the hour-and-weekday model and **18.4%** in the lag-and-station-fixed-effects model. Poisson regression uses a log link and yields a positive expected count.</span>
 <span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a>The lookup table uses training-period averages for each station, weekday, and hour combination. It had the lowest MAE. Station fixed effects had the lowest RMSE by a small margin.</span>
+<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a>In the time-only Poisson model, midnight and Monday were the reference categories. Holding the other time feature fixed:</span>
 <span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a>Frequent zero-trip hours help the zero forecast achieve a low MAE, but bike rebalancing also requires identifying busy station-hours. Station fixed effects outperformed distance to City Hall in the lab. Their use at a new station requires additional handling because training provides no station-specific coefficient for that location.</span>
-<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a><span class="fu">### 5. Weather and forecast errors</span></span>
-<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a>The reference notes report that the fixed-effects model underestimated total departures on **25 of 27 test days**. Adding temperature and rain reduced this to **10 of 27 days** in the author's results. The weather model had **MAE 0.487** and **RMSE 0.861**, both higher than the lookup baseline. Daily totals and station-hour errors therefore showed different aspects of performance.</span>
+<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Term <span class="pp">|</span> Coefficient <span class="pp">|</span> Expected-count multiplier <span class="pp">|</span></span>
+<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a><span class="pp">|---|---:|---|</span></span>
+<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> 8 AM <span class="pp">|</span> 1.89 <span class="pp">|</span> About 6.6 times the midnight rate <span class="pp">|</span></span>
+<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> 5 PM <span class="pp">|</span> 2.17 <span class="pp">|</span> About 8.8 times the midnight rate <span class="pp">|</span></span>
+<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Saturday <span class="pp">|</span> -0.32 <span class="pp">|</span> About 0.73 times the Monday rate, or 27% fewer trips <span class="pp">|</span></span>
 <span id="cb2-74"><a href="#cb2-74" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-75"><a href="#cb2-75" aria-hidden="true" tabindex="-1"></a>The lab used observed hourly weather. To evaluate a forecast made at 6 AM, weather information for later hours should come from forecasts available at that time. Align weather timestamps with local trip times and aggregate multiple weather readings within an hour before joining them to the panel.</span>
+<span id="cb2-75"><a href="#cb2-75" aria-hidden="true" tabindex="-1"></a>Raw lag counts can produce very large fitted means after exponentiation. The time-only model had RMSE **1.02**, adding raw lags gave **1.80**, and using `log1p(lags)` gave **0.91**. The Poisson log link transforms the expected outcome; <span class="in">`log1p()`</span> must be applied explicitly to transform a lag predictor. Evaluate this modeling choice on the same test period.</span>
 <span id="cb2-76"><a href="#cb2-76" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-77"><a href="#cb2-77" aria-hidden="true" tabindex="-1"></a><span class="fu">### 6. Interpret recorded departures</span></span>
+<span id="cb2-77"><a href="#cb2-77" aria-hidden="true" tabindex="-1"></a><span class="fu">### 4. Compare with simple baselines</span></span>
 <span id="cb2-78"><a href="#cb2-78" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-79"><a href="#cb2-79" aria-hidden="true" tabindex="-1"></a>A low forecast at a busy station can lead to insufficient bikes being delivered. Examine errors by station and hour as well as overall MAE and RMSE.</span>
+<span id="cb2-79"><a href="#cb2-79" aria-hidden="true" tabindex="-1"></a>In the opening exercise, using yesterday's morning count gave MAE **4.0**, using the previous Wednesday gave **4.3**, and averaging the two gave **3.5** across six stations. Combining simple forecasts can improve performance.</span>
 <span id="cb2-80"><a href="#cb2-80" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-81"><a href="#cb2-81" aria-hidden="true" tabindex="-1"></a>Recorded departures depend on bike availability. When a station is empty, it can record zero departures while riders still want bikes. Historical trip counts can consequently understate unmet demand.</span>
-<span id="cb2-82"><a href="#cb2-82" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-83"><a href="#cb2-83" aria-hidden="true" tabindex="-1"></a><span class="fu">## Questions I Still Have</span></span>
-<span id="cb2-84"><a href="#cb2-84" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-85"><a href="#cb2-85" aria-hidden="true" tabindex="-1"></a>None</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button" data-in-quarto-modal=""><i class="bi"></i></button></div>
+<span id="cb2-81"><a href="#cb2-81" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Forecast <span class="pp">|</span> MAE <span class="pp">|</span> RMSE <span class="pp">|</span></span>
+<span id="cb2-82"><a href="#cb2-82" aria-hidden="true" tabindex="-1"></a><span class="pp">|---|---:|---:|</span></span>
+<span id="cb2-83"><a href="#cb2-83" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Predict zero for every station-hour <span class="pp">|</span> 0.487 <span class="pp">|</span> 1.160 <span class="pp">|</span></span>
+<span id="cb2-84"><a href="#cb2-84" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Same hour last week <span class="pp">|</span> 0.509 <span class="pp">|</span> 1.047 <span class="pp">|</span></span>
+<span id="cb2-85"><a href="#cb2-85" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Station, weekday, and hour lookup <span class="pp">|</span> 0.434 <span class="pp">|</span> 0.860 <span class="pp">|</span></span>
+<span id="cb2-86"><a href="#cb2-86" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Station fixed effects model <span class="pp">|</span> 0.455 <span class="pp">|</span> 0.853 <span class="pp">|</span></span>
+<span id="cb2-87"><a href="#cb2-87" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-88"><a href="#cb2-88" aria-hidden="true" tabindex="-1"></a>The lookup table uses training-period averages for each station, weekday, and hour combination. It had the lowest MAE. Station fixed effects had the lowest RMSE by a small margin.</span>
+<span id="cb2-89"><a href="#cb2-89" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-90"><a href="#cb2-90" aria-hidden="true" tabindex="-1"></a>About **73% of test station-hours** had zero trips, which helped the zero forecast achieve a low MAE. MAE is minimized by a conditional median, whereas Poisson estimates the conditional mean. Bike rebalancing also requires identifying busy station-hours, where large misses can leave riders without bikes.</span>
+<span id="cb2-91"><a href="#cb2-91" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-92"><a href="#cb2-92" aria-hidden="true" tabindex="-1"></a>Station fixed effects outperformed distance to City Hall in the lab. Their use at a new station requires additional handling because training provides no station-specific coefficient for that location.</span>
+<span id="cb2-93"><a href="#cb2-93" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-94"><a href="#cb2-94" aria-hidden="true" tabindex="-1"></a><span class="fu">### 5. Weather and forecast errors</span></span>
+<span id="cb2-95"><a href="#cb2-95" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-96"><a href="#cb2-96" aria-hidden="true" tabindex="-1"></a>The slides show that the best model underestimated total departures on **25 of 27 test days**. On **March 29**, it predicted approximately **1,800 trips**, compared with **4,155 observed**. Ridership shifted between the training and test periods.</span>
+<span id="cb2-97"><a href="#cb2-97" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-98"><a href="#cb2-98" aria-hidden="true" tabindex="-1"></a>The reference notes report that adding temperature and rain reduced the number of underestimated days to **10 of 27** in the author's results. The weather model had **MAE 0.487** and **RMSE 0.861**, both higher than the lookup baseline. Daily totals and station-hour errors therefore showed different aspects of performance.</span>
+<span id="cb2-99"><a href="#cb2-99" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-100"><a href="#cb2-100" aria-hidden="true" tabindex="-1"></a>The lab used observed hourly weather. To evaluate a forecast made at 6 AM, weather information for later hours should come from forecasts available at that time. Weather from <span class="in">`riem`</span> uses UTC, while trip times use local clock time. Align the timestamps and aggregate multiple weather readings within an hour before joining them to the panel.</span>
+<span id="cb2-101"><a href="#cb2-101" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-102"><a href="#cb2-102" aria-hidden="true" tabindex="-1"></a><span class="fu">### 6. Interpret recorded departures</span></span>
+<span id="cb2-103"><a href="#cb2-103" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-104"><a href="#cb2-104" aria-hidden="true" tabindex="-1"></a>A low forecast at a busy station can lead to insufficient bikes being delivered. Examine errors by station and hour as well as overall MAE and RMSE.</span>
+<span id="cb2-105"><a href="#cb2-105" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-106"><a href="#cb2-106" aria-hidden="true" tabindex="-1"></a>Recorded departures depend on bike availability. When a station is empty, it can record zero departures while riders still want bikes. Historical trip counts can consequently understate unmet demand.</span>
+<span id="cb2-107"><a href="#cb2-107" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-108"><a href="#cb2-108" aria-hidden="true" tabindex="-1"></a><span class="fu">### 7. Special events and validation coverage</span></span>
+<span id="cb2-109"><a href="#cb2-109" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-110"><a href="#cb2-110" aria-hidden="true" tabindex="-1"></a>On **February 14, 2025**, the Eagles parade day, the system recorded **4,192 trips**, compared with an average of **2,319** on other Fridays. A parade indicator had a coefficient of approximately **0.65**, giving an expected-count multiplier of `exp(0.65)`, or about **1.9**.</span>
+<span id="cb2-111"><a href="#cb2-111" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-112"><a href="#cb2-112" aria-hidden="true" tabindex="-1"></a>The indicator's effect on test MAE was zero because the March test period contained no parade. A temporal split can assess a special-event effect only when the held-out period includes a relevant event.</span>
+<span id="cb2-113"><a href="#cb2-113" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-114"><a href="#cb2-114" aria-hidden="true" tabindex="-1"></a><span class="fu">### 8. R factor coding</span></span>
+<span id="cb2-115"><a href="#cb2-115" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-116"><a href="#cb2-116" aria-hidden="true" tabindex="-1"></a><span class="in">`lubridate::wday(label = TRUE)`</span> returns an ordered factor. Convert it to an unordered factor for weekday reference-category comparisons. Otherwise, <span class="in">`glm()`</span> can produce polynomial contrast terms such as <span class="in">`dotw.L`</span> and <span class="in">`dotw.Q`</span>.</span>
+<span id="cb2-117"><a href="#cb2-117" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-118"><a href="#cb2-118" aria-hidden="true" tabindex="-1"></a><span class="fu">## Questions I Still Have</span></span>
+<span id="cb2-119"><a href="#cb2-119" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-120"><a href="#cb2-120" aria-hidden="true" tabindex="-1"></a>None</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button" data-in-quarto-modal=""><i class="bi"></i></button></div>
 </div></div></div></div></div>
 </div> <!-- /content -->
 
