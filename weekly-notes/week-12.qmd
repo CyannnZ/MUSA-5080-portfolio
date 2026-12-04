@@ -80,8 +80,6 @@ A low forecast at a busy station can lead to insufficient bikes being delivered.
 
 Recorded departures depend on bike availability. When a station is empty, it can record zero departures while riders still want bikes. Historical trip counts can consequently understate unmet demand.
 
-[Reference notes for Week 12](https://terryboxuanxu.github.io/MUSA-5080-portfolio/weekly-notes/week-12.html)
-
 ## Questions I Still Have
 
 None
