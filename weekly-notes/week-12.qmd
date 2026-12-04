@@ -1,0 +1,87 @@
+---
+title: "Week 12: Space-Time Prediction with Indego"
+description: "Station-hour panels, temporal lags, forecasting baselines, station fixed effects, and weather."
+date: 2026-11-20
+---
+
+## What We Did
+
+We forecast hourly Indego departures at each station to inform bike rebalancing. The analysis used earlier 2025 observations for training and later March observations for testing. Each row represented a station-hour, including hours with zero departures.
+
+## Key Concepts
+
+| Concept | Meaning |
+|---|---|
+| Station-hour panel | One row for every station and hour, including zero-trip hours |
+| Temporal lag | A station's trip count at an earlier time |
+| Temporal split | Training on the past and testing on later observations |
+| Station fixed effects | A separate baseline level for each known station |
+| MAE and RMSE | Forecast error measures, with RMSE giving greater weight to large errors |
+
+### 1. Complete the panel before calculating lags
+
+The completed panel contained **570,240 rows**, covering **264 stations** and **2,160 hours**. Approximately **78.5%** of station-hours had zero departures.
+
+Trip records contain observed departures, so hours without trips need to be added to the panel. Otherwise, the previous recorded row can refer to an observation several hours earlier. Complete the hourly sequence, order observations within each station, and then calculate lags.
+
+~~~r
+library(tidyverse)
+
+hours <- tibble(
+  hour = 7:10,
+  trips = c(2, 0, 0, 1)
+)
+
+hours %>%
+  mutate(previous_hour_trips = lag(trips))
+~~~
+
+| Hour | Trips | Previous hour's trips |
+|---:|---:|---:|
+| 7 | 2 | NA |
+| 8 | 0 | 2 |
+| 9 | 0 | 0 |
+| 10 | 1 | 0 |
+
+### 2. Match features to the forecast time
+
+Suppose the decision is made at **6 AM** for departures during **8-9 AM**. Using hour-start timestamps, the 5-6 AM count is available as `lag3`. The 7-8 AM count, `lag1`, is still in the future. Counts from the same hour yesterday and last week are available as `lag24` and `lag168`.
+
+The lab trained on **January 8 through March 4** and tested on **March 5 through March 31**. It retained **257 stations** observed in both periods. Seven stations with trips only in the test period require an approach that can handle unseen stations.
+
+### 3. Models and temporal predictors
+
+OLS produced negative predictions for some station-hours. Poisson regression uses a log link and yields a positive expected count. In the time-only model, the estimated rate at 5 PM was about **8.8 times** the midnight rate, holding day of week fixed. Monday was the reference weekday.
+
+Raw lag counts can produce very large fitted means after exponentiation. In the lab, transforming the lag predictors with `log1p()` reduced RMSE from approximately **1.80 to 0.91**. The transformation should be evaluated against alternatives on the same test period.
+
+### 4. Compare with simple baselines
+
+| Forecast | MAE | RMSE |
+|---|---:|---:|
+| Predict zero for every station-hour | 0.487 | 1.160 |
+| Same hour last week | 0.509 | 1.047 |
+| Station, weekday, and hour lookup | 0.434 | 0.860 |
+| Station fixed effects model | 0.455 | 0.853 |
+
+The lookup table uses training-period averages for each station, weekday, and hour combination. It had the lowest MAE. Station fixed effects had the lowest RMSE by a small margin.
+
+Frequent zero-trip hours help the zero forecast achieve a low MAE, but bike rebalancing also requires identifying busy station-hours. Station fixed effects outperformed distance to City Hall in the lab. Their use at a new station requires additional handling because training provides no station-specific coefficient for that location.
+
+### 5. Weather and forecast errors
+
+The reference notes report that the fixed-effects model underestimated total departures on **25 of 27 test days**. Adding temperature and rain reduced this to **10 of 27 days** in the author's results. The weather model had **MAE 0.487** and **RMSE 0.861**, both higher than the lookup baseline. Daily totals and station-hour errors therefore showed different aspects of performance.
+
+The lab used observed hourly weather. To evaluate a forecast made at 6 AM, weather information for later hours should come from forecasts available at that time. Align weather timestamps with local trip times and aggregate multiple weather readings within an hour before joining them to the panel.
+
+### 6. Interpret recorded departures
+
+A low forecast at a busy station can lead to insufficient bikes being delivered. Examine errors by station and hour as well as overall MAE and RMSE.
+
+Recorded departures depend on bike availability. When a station is empty, it can record zero departures while riders still want bikes. Historical trip counts can consequently understate unmet demand.
+
+[Reference notes for Week 12](https://terryboxuanxu.github.io/MUSA-5080-portfolio/weekly-notes/week-12.html)
+
+## Questions I Still Have
+
+None
