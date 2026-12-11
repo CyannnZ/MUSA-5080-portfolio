@@ -460,5 +460,3 @@ All four team members helped develop the project idea, define the research quest
 ## Reproducibility {.unnumbered}
 
 The [GitHub repository](https://github.com/DOGZzl1xy/ppa_final/tree/quarto) contains the data, code and report source. Follow the [README instructions](https://github.com/DOGZzl1xy/ppa_final/blob/quarto/README.md#rebuild-from-committed-data) to reproduce the results.
-
-This portfolio copy uses [the team’s Quarto report at `c9b3f38`](https://github.com/DOGZzl1xy/ppa_final/blob/c9b3f38372d288d88291d530e71fed2144bc7f9e/index.qmd).

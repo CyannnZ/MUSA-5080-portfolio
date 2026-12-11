@@ -1292,6 +1292,6 @@
     "href": "assignments/final-assignment.html#reproducibility",
     "title": "Final Assignment: Which school streets in Philadelphia need attention first?",
     "section": "Reproducibility",
-    "text": "Reproducibility\nThe GitHub repository contains the data, code and report source. Follow the README instructions to reproduce the results.\nThis portfolio copy uses the team’s Quarto report at c9b3f38."
+    "text": "Reproducibility\nThe GitHub repository contains the data, code and report source. Follow the README instructions to reproduce the results."
   }
 ]
